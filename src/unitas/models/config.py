@@ -42,6 +42,12 @@ class DecoderConfig:
     mot_rotation_scale: float = 1.0
     mot_gripper_scale: float = 1.0
     num_denoise_steps: int = 10
+    train_stage: str = "flow"
+    flow_timestep_beta_alpha: float = 1.5
+    flow_timestep_beta_beta: float = 1.0
+    mot_loss_weight: float = 1.0
+    latent_reconstruction_weight: float = 1.0
+    latent_ema_momentum: float = 0.999
 
 
 def temporal_spec_for_domain(args, domain: str) -> dict:

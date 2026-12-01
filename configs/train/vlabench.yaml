@@ -1,0 +1,13 @@
+datasets:
+  - domain: vlabench
+    root: data/vlabench/manifest.json.gz
+    horizon: 15
+    fps: 10
+    scene_flow: false
+    scene_drop_rate: 0.99
+batch_size: 32
+decoder_lr: 0.0001
+florence_lr: 0.00001
+max_steps: 150000
+strategy: fsdp
+eval_every: 5000

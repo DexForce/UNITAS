@@ -1,5 +1,7 @@
 """Atomic writes for resumable evaluation output."""
 
+from __future__ import annotations
+
 import json
 import hashlib
 import os

@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from dataclasses import dataclass
-import importlib.util
 import logging
 import os
 import torch
 from torch import nn
 import torch.nn.functional as F
 from typing import Mapping, Sequence
+
+from ..attention import flash_attention_available
 from .modeling_florence2 import Florence2ForConditionalGeneration
 from .configuration_florence2 import Florence2Config
 
@@ -16,39 +17,11 @@ logger = logging.getLogger(__name__)
 
 
 def _select_attention(device: torch.device) -> str:
-    """Prefer the optional FlashAttention 2 backend when its CUDA kernel works."""
-    if (
-        device.type != "cuda"
-        or torch.version.cuda is None
-        or not torch.cuda.is_available()
-        or torch.cuda.get_device_capability(device)[0] < 8
-        or importlib.util.find_spec("flash_attn") is None
-    ):
-        return "sdpa"
-    try:
-        from flash_attn import flash_attn_func, flash_attn_varlen_func
-        from flash_attn.bert_padding import pad_input, unpad_input
-        from transformers.utils import is_flash_attn_2_available
+    from transformers.utils import is_flash_attn_2_available
 
-        if not is_flash_attn_2_available():
-            return "sdpa"
-        # Test both kernels used by Florence, without advancing the sampling RNG.
-        with torch.inference_mode():
-            q = torch.zeros(1, 2, 1, 64, device=device, dtype=torch.bfloat16)
-            flash_attn_func(q, q, q)
-            mask = torch.ones(1, 2, device=device, dtype=torch.bool)
-            unpadded, indices, lengths, maximum, *_ = unpad_input(q, mask)
-            output = flash_attn_varlen_func(
-                unpadded, unpadded, unpadded, lengths, lengths, maximum, maximum
-            )
-            pad_input(output, indices, 1, 2)
-            torch.cuda.synchronize(device)
-    except torch.OutOfMemoryError:
-        raise
-    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as error:
-        logger.warning("FlashAttention 2 is unavailable; using SDPA: %s", error)
-        return "sdpa"
-    return "flash_attention_2"
+    if is_flash_attn_2_available() and flash_attention_available(device):
+        return "flash_attention_2"
+    return "sdpa"
 
 
 @dataclass(frozen=True)
@@ -311,7 +284,7 @@ class Florence2VLMEncoder:
     def tokenize_instructions(
         self, instructions: str | Sequence[str], batch_size: int
     ) -> tuple[torch.LongTensor, torch.Tensor]:
-        """不限制 language 长度：有多少 token 编码多少，batch 内按最长序列 padding。"""
+        """Pad instructions within each batch; retain full training instructions."""
         if isinstance(instructions, str):
             texts = [instructions] * batch_size
         else:
@@ -322,17 +295,16 @@ class Florence2VLMEncoder:
             max_tokens = max(1, int(os.environ.get("ACTION_FLOW_FLORENCE_MAX_TEXT_TOKENS", "512")))
         except (TypeError, ValueError):
             max_tokens = 512
+        limits = {} if self.model.training else {"truncation": True, "max_length": max_tokens}
         encoded = self.processor.tokenizer(
             texts,
             return_tensors="pt",
             padding=True,
-            truncation=True,
-            max_length=max_tokens,
             return_token_type_ids=False,
+            **limits,
         )
         return (encoded["input_ids"], encoded["attention_mask"])
 
-    @torch.no_grad()
     def encode_images_and_text(
         self,
         images,

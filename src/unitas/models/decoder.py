@@ -2,6 +2,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from unitas.models.config import DecoderConfig
+from .attention import KeyPadding, resolve_backend
 from .flow_codec import FlowChunkCodec
 from .mot_action_head import MoTActionHead
 from .position_encoding import (
@@ -15,6 +16,16 @@ from .transformer import AdaLNDiTBlock, timestep_embedding
 
 class UnitasDecoder(nn.Module):
     """Rectified-flow decoder for gripper flow and split bimanual EEF pose flow."""
+
+    def configure_attention(self, backend: str, *, bf16: bool) -> str:
+        """Set the main decoder kernel without changing parameters or token routing."""
+        resolved = resolve_backend(
+            backend, self.vlm_proj.weight.device, bf16=bf16,
+            head_dim=self.config.hidden_size // self.config.num_heads,
+        )
+        for block in self.blocks:
+            block.attn.backend = resolved
+        return resolved
 
     def __init__(self, config: DecoderConfig | None = None) -> None:
         super().__init__()
@@ -1002,10 +1013,9 @@ class UnitasDecoder(nn.Module):
         no_timestep_cond = torch.zeros_like(clean_cond)
         if sum((return_context_kv, return_mot_kv, return_scene_kv)) > 1:
             raise ValueError("KV return modes are mutually exclusive")
-        if context_kv_cache is not None and len(context_kv_cache) != len(self.blocks):
-            raise ValueError(
-                f"context_kv_cache depth {len(context_kv_cache)} != {len(self.blocks)}"
-            )
+        for cache in (context_kv_cache, prefix_kv_cache):
+            if cache is not None and len(cache) != len(self.blocks):
+                raise ValueError(f"KV cache depth {len(cache)} != {len(self.blocks)}")
         context_slice = slice(slices["vlm"].start, slices["history_gripper"].stop)
         action_static_len = slices["history_gripper"].start - context_slice.start
         context_cond_table = torch.stack([no_timestep_cond, clean_cond], dim=1)
@@ -1020,6 +1030,10 @@ class UnitasDecoder(nn.Module):
         if prefix_kv_cache is not None:
             x_scene = x[:, scene_slice]
             mask_scene = mask[:, scene_slice]
+            if prefix_key_padding_mask is None:
+                prefix_length = prefix_kv_cache[0][0].shape[2]
+                prefix_key_padding_mask = mask_scene.new_ones(mask_scene.shape[0], prefix_length)
+            scene_padding = KeyPadding(torch.cat([prefix_key_padding_mask, mask_scene], dim=1))
             if position_embeddings is None:
                 rope_scene = None
             else:
@@ -1029,10 +1043,9 @@ class UnitasDecoder(nn.Module):
                 x_scene = block(
                     x_scene,
                     scene_timestep_cond,
-                    key_padding_mask=mask_scene,
+                    key_padding=scene_padding,
                     position_embeddings=rope_scene,
                     past_kv=(key, value),
-                    past_key_padding_mask=prefix_key_padding_mask,
                 )
             scene_vf = self.flow_latent_head(x_scene)
             gripper_vf = gripper_xt.new_zeros(gripper_xt.shape)
@@ -1047,9 +1060,13 @@ class UnitasDecoder(nn.Module):
             else mask[:, context_slice]
         )
         mask_noisy = mask[:, noisy_slice]
-        mask_clean = mask[:, clean_slice]
+        # Clean and noisy gripper tokens use the same point validity mask.
+        mask_clean = mask_noisy
         mask_scene = mask[:, scene_slice]
+        context_padding = KeyPadding(mask_ctx)
         mask_scene_pre = torch.cat([mask_ctx, mask_clean], dim=1)
+        gripper_padding = KeyPadding(mask_scene_pre)
+        scene_padding = KeyPadding(torch.cat([mask_scene_pre, mask_scene], dim=1))
         mask_action_pre = mask_ctx[:, :action_static_len]
         mot_main_mask = mask_action_pre if return_mot_kv else mask_scene_pre
         head_dim = self.config.hidden_size // self.config.num_heads
@@ -1067,7 +1084,7 @@ class UnitasDecoder(nn.Module):
                 x_ctx, layer_kv = block(
                     x_ctx,
                     context_cond_table,
-                    key_padding_mask=mask_ctx,
+                    key_padding=context_padding,
                     position_embeddings=rope_ctx,
                     cond_index=context_cond_index,
                     return_kv=True,
@@ -1085,7 +1102,7 @@ class UnitasDecoder(nn.Module):
                 x_ctx, (k_ctx, v_ctx) = block(
                     x_ctx,
                     context_cond_table,
-                    key_padding_mask=mask_ctx,
+                    key_padding=context_padding,
                     position_embeddings=rope_ctx,
                     cond_index=context_cond_index,
                     return_kv=True,
@@ -1097,10 +1114,9 @@ class UnitasDecoder(nn.Module):
                 x_clean, (k_clean, v_clean) = block(
                     x_clean,
                     clean_cond,
-                    key_padding_mask=mask_clean,
+                    key_padding=gripper_padding,
                     position_embeddings=rope_clean,
                     past_kv=(k_ctx, v_ctx),
-                    past_key_padding_mask=mask_ctx,
                     return_kv=True,
                 )
             else:
@@ -1110,22 +1126,21 @@ class UnitasDecoder(nn.Module):
                 x_noisy, _ = block(
                     x_noisy,
                     timestep_cond,
-                    key_padding_mask=mask_noisy,
+                    key_padding=gripper_padding,
                     position_embeddings=rope_noisy,
                     past_kv=(k_ctx, v_ctx),
-                    past_key_padding_mask=mask_ctx,
                     return_kv=True,
                 )
-            scene_key = torch.cat([k_ctx, k_clean], dim=2)
-            scene_value = torch.cat([v_ctx, v_clean], dim=2)
+            if x_scene.shape[1] > 0 or return_scene_kv:
+                scene_key = torch.cat([k_ctx, k_clean], dim=2)
+                scene_value = torch.cat([v_ctx, v_clean], dim=2)
             if x_scene.shape[1] > 0:
                 x_scene = block(
                     x_scene,
                     scene_timestep_cond,
-                    key_padding_mask=mask_scene,
+                    key_padding=scene_padding,
                     position_embeddings=rope_scene,
                     past_kv=(scene_key, scene_value),
-                    past_key_padding_mask=mask_scene_pre,
                 )
             action_key = k_ctx[:, :, :action_static_len]
             action_value = v_ctx[:, :, :action_static_len]

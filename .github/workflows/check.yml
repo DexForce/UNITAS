@@ -21,11 +21,13 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import sys
+          from importlib.util import find_spec
           from unitas.inference import ACTION_DIMENSIONS
           from unitas.inference.client import PolicyClient
           from unitas.inference.robots.assets import resolve_robot_urdf
           from evaluation.vlabench.configs import load_configs
 
+          assert find_spec("unitas.training.train") is not None
           assert "torch" not in sys.modules
           assert ACTION_DIMENSIONS == {"libero": 7, "robotwin": 16, "vlabench": 8}
           tracks = load_configs()
@@ -41,6 +43,9 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          from unitas.training.config import TrainConfig
+          configs = [TrainConfig.load(p) for p in Path("configs/train").glob("*.yaml")]
+          assert {c.stage for c in configs} == {"codec", "flow"}
           samples = list(Path("assets/scene_flow/observations").glob("*.npz"))
           assert len(samples) == 6
           PY

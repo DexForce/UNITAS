@@ -1,49 +1,108 @@
 <div align="center">
 
-<h1>Unitas: A 3D-Native World Action Model for Embodied Manipulation</h1>
+<h1>UNITAS: A 3D-Native World Action Model for Embodied Manipulation</h1>
 
 <p>
   <a href="https://dexforce.com/technical-report/#/unitas-wam"><img src="https://img.shields.io/badge/-Project%20Page-0A66C2?logo=googlechrome&amp;logoColor=white&amp;labelColor=555" alt="Project Page" /></a>
   <a href="https://arxiv.org/abs/2610.12099"><img src="https://img.shields.io/badge/-Paper-B31B1B?logo=arxiv&amp;logoColor=white&amp;labelColor=555" alt="Paper" /></a>
   <a href="https://huggingface.co/RobbinWang123/Unitas"><img src="https://img.shields.io/badge/%F0%9F%A4%97-Model%20Weights-yellow" alt="Model Weights" /></a>
-  <img src="https://img.shields.io/badge/Dataset-Coming%20soon-9CA3AF" alt="Dataset: Coming soon" />
+  <a href="#datasets"><img src="https://img.shields.io/badge/%F0%9F%A4%97-Datasets-blue" alt="Datasets" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License: Apache 2.0" /></a>
-</p>
-
-<p>
-<span><a href="https://robbinw.github.io/" rel="noopener noreferrer" target="_blank">Ruixiang Wang</a><sup>1,2*</sup></span>, &nbsp; <span><a href="https://yysu.site/" rel="noopener noreferrer" target="_blank">Yongyi Su</a><sup>3*†</sup></span>, &nbsp; <span>Wenlve Zhou<sup>3</sup></span>, &nbsp; <span>Bo Yue<sup>1,2</sup></span>, &nbsp; <span>Hengyan Liu<sup>1,2</sup></span>, &nbsp; <span>Dekun Lu<sup>2</sup></span><br>
-<span>Yuxin Tian<sup>1,2</sup></span>, &nbsp; <span>Yihan Fang<sup>1,2</sup></span>, &nbsp; <span>Zerui Wu<sup>2</sup></span>, &nbsp; <span>Xing Hu<sup>2</sup></span>, &nbsp; <span>Jietao Chen<sup>2</sup></span>, &nbsp; <span>Yong Guo<sup>2</sup></span><br>
-<span>Ziyan He<sup>2</sup></span>, &nbsp; <span>Junbin Yuan<sup>4</sup></span>, &nbsp; <span>Guiliang Liu<sup>1</sup></span>, &nbsp; <span>Xiaofen Xing<sup>5</sup></span>, &nbsp; <span><a href="http://kuijia.site/" rel="noopener noreferrer" target="_blank">Kui Jia</a><sup>1,2</sup></span>
-<br>
-<sub>
-<sup>1</sup> CUHK-SZ &nbsp; <sup>2</sup> DexForce &nbsp; <sup>3</sup> FSU &nbsp; <sup>4</sup> SYSU &nbsp; <sup>5</sup> SCUT &nbsp; · &nbsp;
-<sup>*</sup> Equal contribution &nbsp; <sup>†</sup> Correspondence to &lt;suyongyi@fosu.edu.cn&gt;
-</sub>
 </p>
 
 </div>
 
-<img src="assets/overview.png" alt="UNITAS overview" width="100%">
+<img src="assets/overview.png" alt="UNITAS represents observations, robot actions, and scene motion in a shared 3D frame" width="100%">
 
-**UNITAS** is a 3D-native world action model for embodied manipulation. It unifies observations, actions, and scene dynamics in a shared metric 3D frame within each interaction, using a common representation across robot embodiments and human hands.
+## 💫 Overview
 
-### Highlights
+**UNITAS** is a 3D-native world action model for embodied manipulation. It unifies observations, actions, and scene dynamics within a shared metric 3D frame for each interaction, providing a common motion representation across robot embodiments and human hands.
 
-- **One physical space.** Observations, actions, and scene dynamics share a metric 3D world-coordinate frame.
-- **A common motion representation.** Point trajectories represent robot motion, human hand motion, and scene dynamics.
-- **Complementary capabilities.** The framework supports robot-action generation and action-conditioned scene prediction.
-- **Paper results with 1.7B parameters.** Success rates reach **99.8%** on LIBERO, **89.1%** on LIBERO-Plus, **56.2%** on VLABench, and **92.94% / 93.04%** on RoboTwin Clean / Randomized. Moving ADE is **35% lower** than PointWorld on RoboTwin scene prediction.
+- **Unified Physical Space**: Observations, robot actions, and scene dynamics operate in a shared metric 3D world-coordinate frame.
+- **Common Motion Representation**: 3D point trajectories unify robot end-effector motion, human hand motion, and dense scene dynamics.
+- **Complementary Capabilities**: Jointly supports closed-loop robot action generation and action-conditioned dense 3D scene flow prediction.
+- **Strong Performance at 1.7B**: Achieves **99.8%** on LIBERO, **89.1%** on LIBERO-Plus, **56.2%** on VLABench, and **92.94% / 93.04%** on RoboTwin Clean / Randomized, while reducing Moving ADE by **35%** compared to PointWorld on RoboTwin scene prediction.
 
-## Release status
+<a id="news"></a>
 
-- [x] Model checkpoints
-- [x] Inference and evaluation code
-- [ ] Training code
-- [ ] Training dataset
+## 🚀 News
 
-## Installation
+- **[2026-12-01]** 🎉 **Training code and datasets are now released!** You can now reproduce policy and codec training across LIBERO, RoboTwin, and VLABench. See [Datasets](#datasets) and [Training](#training) for details.
+- **[In Progress]** 🔥 We released [**DemoFoundry**](https://robbinw.github.io/DemoFoundry-Web/), a data synthesis pipeline for generating new demonstrations from real-robot recordings. We are using it to pretrain the **next-generation UNITAS model**. Stay tuned!
+- **[2026-11]** ⭐ Released [**UNITAS-Mixed**](https://huggingface.co/RobbinWang123/Unitas#unitas-mixed), a single checkpoint for single-arm (LIBERO, VLABench) and dual-arm (RoboTwin) manipulation as well as future 3D scene motion prediction. To our knowledge, this is the strongest single-checkpoint result across these benchmarks.
+- **[2026-10-14]** Released [initial model checkpoints](#model-checkpoints) along with code for policy inference, [closed-loop evaluation](#policy-evaluation), and [scene flow prediction and visualization](#scene-flow).
 
-Clone this repo and set up the environment with a few commands:
+
+
+<a id="download"></a>
+
+## 📦 Model & Dataset Download
+
+<a id="model-checkpoints"></a>
+
+### Model Checkpoints
+
+Download the desired checkpoints to `checkpoints/`:
+
+<table>
+  <thead>
+    <tr>
+      <th>Model</th>
+      <th>Use Case</th>
+      <th>From Scratch</th>
+      <th>Pretrained → Fine-tuned</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="https://huggingface.co/RobbinWang123/Unitas#unitas-mixed"><strong>⭐ UNITAS-Mixed</strong></a></td>
+      <td>Single checkpoint for all benchmarks and scene flow prediction</td>
+      <td colspan="2" align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_mixed_315314.pt">Jointly trained</a></td>
+    </tr>
+    <tr>
+      <td><a href="https://huggingface.co/RobbinWang123/Unitas#scene-flow"><strong>UNITAS-SceneFlow</strong></a></td>
+      <td>Action and scene flow prediction</td>
+      <td colspan="2" align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_scene_flow.pt">Jointly trained</a></td>
+    </tr>
+    <tr>
+      <td><a href="https://huggingface.co/RobbinWang123/Unitas#robotwin"><strong>UNITAS-RoboTwin</strong></a></td>
+      <td>RoboTwin Clean / Randomized evaluation</td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_robotwin_scratch.pt">Checkpoint</a></td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_robotwin_finetuned.pt">Checkpoint</a></td>
+    </tr>
+    <tr>
+      <td><a href="https://huggingface.co/RobbinWang123/Unitas#libero"><strong>UNITAS-LIBERO</strong></a></td>
+      <td>LIBERO / LIBERO-Plus evaluation</td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_libero_scratch.pt">Checkpoint</a></td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_libero_finetuned.pt">Checkpoint</a></td>
+    </tr>
+    <tr>
+      <td><a href="https://huggingface.co/RobbinWang123/Unitas#vlabench"><strong>UNITAS-VLABench</strong></a></td>
+      <td>VLABench evaluation</td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_vlabench_scratch.pt">Checkpoint</a></td>
+      <td align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_vlabench_finetuned.pt">Checkpoint</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="datasets"></a>
+
+### Training Datasets
+
+Each dataset is packaged as one HDF5 file per episode with a `manifest.json.gz` index of relative paths (RoboTwin also includes language instruction JSON files alongside the episode directories).
+
+| Dataset | Episodes | Download Size | Data License | Training Config |
+| :--- | ---: | ---: | :--- | :--- |
+| [**UNITAS-LIBERO**](https://huggingface.co/datasets/RobbinWang123/UNITAS-LIBERO) | 6,500 | 27.31 GB | CC BY 4.0 | [`libero.yaml`](configs/train/libero.yaml) |
+| [**UNITAS-RoboTwin**](https://huggingface.co/datasets/RobbinWang123/UNITAS-RoboTwin) | 27,500 | 576.18 GB | MIT | [`robotwin.yaml`](configs/train/robotwin.yaml) |
+| [**UNITAS-VLABench**](https://huggingface.co/datasets/RobbinWang123/UNITAS-VLABench) | 5,000 | 108.40 GB | MIT | [`vlabench.yaml`](configs/train/vlabench.yaml) |
+
+<a id="quick-start"></a>
+<a id="installation"></a>
+
+## 🛠️ Quick Start
+
+### Installation
 
 ```bash
 git clone https://github.com/DexForce/UNITAS.git
@@ -54,16 +113,21 @@ conda activate unitas
 python -m pip install -e .
 ```
 
-Optional FlashAttention 2 (requires a compatible CUDA toolkit):
+To install training dependencies (`h5py`, `av`, `opencv-python-headless`, `wandb`):
+
+```bash
+python -m pip install -e '.[train]'
+```
+
+Florence can use FlashAttention 2 when the CUDA toolkit and GPU support it. The policy training configs use PyTorch SDPA for the main decoder by default. To install the optional FlashAttention backend:
 
 ```bash
 python -m pip install "flash-attn>=2.6,<3" --no-build-isolation
 ```
 
-Florence uses FlashAttention 2 when available, otherwise PyTorch SDPA.
+### Base VLM Encoder
 
-Download [Florence-2-large](http://huggingface.co/microsoft/Florence-2-large)
-to `checkpoints/Florence-2-large`; all UNITAS checkpoints share this encoder:
+Download [Florence-2-large](https://huggingface.co/microsoft/Florence-2-large) to `checkpoints/Florence-2-large`. All UNITAS checkpoints share this encoder:
 
 ```bash
 python -m pip install "huggingface_hub[cli]>=0.34,<1"
@@ -72,55 +136,16 @@ hf download microsoft/Florence-2-large \
   --exclude "*.bin"
 ```
 
-## Model checkpoints
+<a id="scene-flow"></a>
 
-Download the checkpoints you need to `checkpoints/`.
-
-<table>
-  <thead>
-    <tr>
-      <th>Model</th>
-      <th>Use case</th>
-      <th>From scratch</th>
-      <th>Pretrained → Fine-tuned</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas#robotwin"><strong>UNITAS-RoboTwin</strong></a></td>
-      <td>RoboTwin Clean / Randomized evaluation</td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_robotwin_scratch.pt">Checkpoint</a></td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_robotwin_finetuned.pt">Checkpoint</a></td>
-    </tr>
-    <tr>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas#libero"><strong>UNITAS-LIBERO</strong></a></td>
-      <td>LIBERO / LIBERO-Plus evaluation</td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_libero_scratch.pt">Checkpoint</a></td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_libero_finetuned.pt">Checkpoint</a></td>
-    </tr>
-    <tr>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas#vlabench"><strong>UNITAS-VLABench</strong></a></td>
-      <td>VLABench evaluation</td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_vlabench_scratch.pt">Checkpoint</a></td>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_vlabench_finetuned.pt">Checkpoint</a></td>
-    </tr>
-    <tr>
-      <td><a href="https://huggingface.co/RobbinWang123/Unitas#scene-flow"><strong>UNITAS-SceneFlow</strong></a></td>
-      <td>Action and scene flow prediction</td>
-      <td colspan="2" align="center"><a href="https://huggingface.co/RobbinWang123/Unitas/blob/main/unitas_scene_flow.pt">Jointly trained</a></td>
-    </tr>
-  </tbody>
-</table>
-
-## Scene flow
+## 🌊 Scene Flow
 
 <img src="assets/scene_flow_demo.gif" alt="Predicted scene and gripper motion" width="100%">
 
-Run from the repository root after installation. The bundled RGB-D sample needs no simulator.
-[inference.py](src/unitas/scene_flow/inference.py) saves predicted scene and gripper
-trajectories; [visualize.py](src/unitas/scene_flow/visualize.py) opens the saved result in Viser.
+Run directly from the repository root with the bundled RGB-D sample (no simulator required). [`src/unitas/scene_flow/inference.py`](src/unitas/scene_flow/inference.py) predicts gripper and dense scene trajectories, and [`src/unitas/scene_flow/visualize.py`](src/unitas/scene_flow/visualize.py) launches an interactive Viser viewer:
 
 ```bash
+hf download RobbinWang123/Unitas config.json unitas_scene_flow.pt --local-dir checkpoints
 python src/unitas/scene_flow/inference.py \
   --checkpoint checkpoints/unitas_scene_flow.pt \
   --florence-dir checkpoints/Florence-2-large \
@@ -130,29 +155,59 @@ python src/unitas/scene_flow/inference.py \
 python src/unitas/scene_flow/visualize.py --input outputs/scene_flow.npz --port 8080
 ```
 
-Open `http://127.0.0.1:8080`. Drag the timeline, play/pause, or adjust point size.
-See [all six samples and custom inputs](docs/scene-flow.md).
+Open `http://127.0.0.1:8080` to scrub the timeline, play/pause, or adjust point size. See [`docs/scene-flow.md`](docs/scene-flow.md) for all six bundled samples and custom inputs.
 
-## Policy Evaluation
+<a id="policy-evaluation"></a>
 
-Run the model server in `unitas`. Install each simulator and its assets in a
-separate environment following its official repository, then follow our evaluation guide.
-The server and client communicate over HTTP.
+## 🤖 Policy Evaluation
 
-| Benchmark | Official installation | UNITAS evaluation |
-|---|---|---|
-| LIBERO | [LIBERO](http://github.com/Lifelong-Robot-Learning/LIBERO#readme) | [Guide](docs/libero.md) |
-| LIBERO-Plus | [LIBERO-Plus](http://github.com/sylvestf/LIBERO-plus#readme) | [Guide](docs/libero.md#libero-plus) |
-| RoboTwin | [RoboTwin](http://github.com/RoboTwin-Platform/RoboTwin#readme) | [Guide](docs/robotwin.md) |
-| VLABench | [VLABench](http://github.com/OpenMOSS/VLABench#readme) | [Guide](docs/vlabench.md) |
+Run the UNITAS policy server in the `unitas` environment, and install each simulator with its assets in a separate environment following its official repository. The server keeps one episode history. For parallel rollouts, start a separate server on a different port for each client.
 
-## License
+| Benchmark | Official Installation | UNITAS Evaluation |
+| :--- | :--- | :--- |
+| **LIBERO** | [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO#readme) | [Guide](docs/libero.md) |
+| **LIBERO-Plus** | [LIBERO-Plus](https://github.com/sylvestf/LIBERO-plus#readme) | [Guide](docs/libero.md#libero-plus) |
+| **RoboTwin** | [RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin#readme) | [Guide](docs/robotwin.md) |
+| **VLABench** | [VLABench](https://github.com/OpenMOSS/VLABench#readme) | [Guide](docs/vlabench.md) |
 
-UNITAS is licensed under [Apache-2.0](LICENSE).
+<a id="training"></a>
 
-## Citation
+## 🏋️ Training
 
-We kindly encourage citation of our work if you find it useful.
+After completing [Installation](#installation), download a dataset and the trajectory codec from the repository root (using LIBERO as an example):
+
+```bash
+python -m pip install -e '.[train]'
+hf download RobbinWang123/UNITAS-LIBERO --repo-type dataset --local-dir data/libero
+hf download RobbinWang123/Unitas config.json unitas_codec_all_domain.pt --local-dir checkpoints
+```
+
+The training configs under [`configs/train/`](configs/train) already point to `data/<domain>/manifest.json.gz` with FSDP enabled by default. Launch distributed training on 8 GPUs:
+
+```bash
+torchrun --standalone --nproc_per_node=8 train.py \
+  --config configs/train/libero.yaml \
+  --florence-dir checkpoints/Florence-2-large \
+  --codec checkpoints/unitas_codec_all_domain.pt \
+  --output outputs/libero
+```
+
+- **Recommended Hardware**: 8× 80 GB GPUs with FSDP (`strategy: fsdp`) and an effective global batch size of **≥ 256** (e.g., `batch_size: 32` per GPU × 8 GPUs; use `gradient_accumulation` when training on fewer GPUs).
+- **Initialization**: The policy decoder starts from random weights, Florence loads its pretrained weights, and `--codec` loads the frozen trajectory codec and latent statistics.
+- **Scene Flow Supervision**: Example configs train on actions by default; set `scene_flow: true` in the dataset config to add scene flow supervision.
+- **Full Guide**: See [`docs/training.md`](docs/training.md) for codec training, multi-domain configs, validation, resumption, and W&B logging.
+
+<a id="license"></a>
+
+## 📄 License
+
+The UNITAS codebase is licensed under [Apache-2.0](LICENSE). Please refer to the [dataset cards](#datasets) and [model card](https://huggingface.co/RobbinWang123/Unitas) for the license terms governing the released datasets and model weights.
+
+<a id="citation"></a>
+
+## 📝 Citation
+
+If you find UNITAS useful in your research, please consider citing:
 
 ```bibtex
 @misc{wang2026unitas3dnativeworldaction,

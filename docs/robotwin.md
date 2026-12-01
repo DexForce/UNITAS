@@ -2,8 +2,8 @@
 
 ## Setup
 
-Use [RoboTwin 2.0 (`stable_2.0`)](http://github.com/RoboTwin-Platform/RoboTwin/tree/13c3c47ff4312dd62484bcd51be034af55c062d1).
-Follow its [installation guide](http://robotwin-platform.github.io/doc/usage/robotwin-install.html)
+Use [RoboTwin 2.0 (`stable_2.0`)](https://github.com/RoboTwin-Platform/RoboTwin/tree/13c3c47ff4312dd62484bcd51be034af55c062d1).
+Follow its [installation guide](https://robotwin-platform.github.io/doc/usage/robotwin-install.html)
 to set up a separate environment and download the assets. Then install the UNITAS client there:
 
 ```bash

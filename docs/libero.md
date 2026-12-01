@@ -2,7 +2,7 @@
 
 ## Setup
 
-Install [LIBERO](http://github.com/Lifelong-Robot-Learning/LIBERO#readme) and its
+Install [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO#readme) and its
 assets following the official instructions in a separate Python 3.10 environment.
 Then install the UNITAS client with **MuJoCo 3.2.3**:
 
@@ -53,7 +53,7 @@ For the scratch model, use `checkpoints/unitas_libero_scratch.pt` and a new outp
 
 ## LIBERO-Plus
 
-Install [LIBERO-Plus `4976dc3`](http://github.com/sylvestf/LIBERO-plus/tree/4976dc30028e805ff8094b55501d532c48fec182)
+Install [LIBERO-Plus `4976dc3`](https://github.com/sylvestf/LIBERO-plus/tree/4976dc30028e805ff8094b55501d532c48fec182)
 and its assets following the official setup in a separate environment.
 Then run the [client installation commands above](#setup), including **MuJoCo 3.2.3**.
 Set `LIBERO_CONFIG_PATH` to the Plus configuration directory.

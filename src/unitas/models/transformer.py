@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
-from .position_encoding import apply_chunked_rotary_pos_emb
 import math
 from functools import partial
 from typing import Iterable, Tuple
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+
+from .attention import KeyPadding, attend
+from .position_encoding import apply_chunked_rotary_pos_emb
 
 
 def _to_2tuple(x) -> Tuple:
@@ -60,7 +61,7 @@ class Mlp(nn.Module):
 
 
 class Attention(nn.Module):
-    """Multi-head attention with PyTorch SDPA and optional cached keys and values."""
+    """Multi-head attention for a query group and its optional cached prefix."""
 
     def __init__(
         self,
@@ -76,72 +77,38 @@ class Attention(nn.Module):
         assert dim % num_heads == 0, "dim should be divisible by num_heads"
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
-        self.scale = self.head_dim ** (-0.5)
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
         self.q_norm = norm_layer(self.head_dim) if qk_norm else nn.Identity()
         self.k_norm = norm_layer(self.head_dim) if qk_norm else nn.Identity()
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
+        self.backend = "sdpa"
 
     def _dropout_p(self) -> float:
         return self.attn_drop.p if self.training else 0.0
 
-    def _sdpa(
-        self,
-        q: torch.Tensor,
-        k: torch.Tensor,
-        v: torch.Tensor,
-        key_mask: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        attn_mask = None if key_mask is None else key_mask[:, None, None, :]
-        return F.scaled_dot_product_attention(
-            q, k, v, attn_mask=attn_mask, dropout_p=self._dropout_p()
-        )
-
     def forward(
         self,
         x: torch.Tensor,
-        key_padding_mask: torch.Tensor | None = None,
-        token_mask: torch.Tensor | None = None,
+        key_padding: KeyPadding | None = None,
         position_embeddings: tuple[torch.Tensor, torch.Tensor] | None = None,
         return_kv: bool = False,
         past_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
-        past_key_padding_mask: torch.Tensor | None = None,
-        **kwargs,
     ) -> torch.Tensor | tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
-        """Parameters"""
-        if key_padding_mask is not None:
-            if token_mask is not None:
-                raise ValueError("Pass only one of key_padding_mask or token_mask")
-            token_mask = key_padding_mask
+        """Project the group and attend using a mask over local and cached keys."""
         B, T, C = x.shape
         qkv = self.qkv(x).reshape(B, T, 3, self.num_heads, self.head_dim).permute(2, 0, 3, 1, 4)
         q, k, v = qkv.unbind(0)
         q, k = (self.q_norm(q), self.k_norm(k))
         if position_embeddings is not None:
             q, k = apply_chunked_rotary_pos_emb(q, k, *position_embeddings)
-        if token_mask is not None:
-            if token_mask.shape != (B, T):
-                raise ValueError(
-                    f"token_mask must have shape {(B, T)}, got {tuple(token_mask.shape)}"
-                )
-            token_mask = token_mask.to(device=x.device, dtype=torch.bool)
+        keys, values = k, v
         if past_kv is not None:
             pk, pv = past_kv
-            k_cat = torch.cat([pk, k], dim=2)
-            v_cat = torch.cat([pv, v], dim=2)
-            key_mask = token_mask
-            if past_key_padding_mask is not None:
-                past_key_padding_mask = past_key_padding_mask.to(device=x.device, dtype=torch.bool)
-                key_mask = (
-                    past_key_padding_mask
-                    if token_mask is None
-                    else torch.cat([past_key_padding_mask, token_mask], dim=1)
-                )
-            x = self._sdpa(q, k_cat, v_cat, key_mask=key_mask)
-        else:
-            x = self._sdpa(q, k, v, key_mask=token_mask)
+            keys = torch.cat([pk, k], dim=2)
+            values = torch.cat([pv, v], dim=2)
+        x = attend(q, keys, values, padding=key_padding, backend=self.backend, dropout=self._dropout_p())
         x = x.transpose(1, 2).reshape(B, T, C)
         x = self.proj(x)
         x = self.proj_drop(x)
@@ -191,12 +158,11 @@ class AdaLNDiTBlock(nn.Module):
         self,
         x: torch.Tensor,
         cond: torch.Tensor,
-        key_padding_mask: torch.Tensor | None = None,
+        key_padding: KeyPadding | None = None,
         position_embeddings: tuple[torch.Tensor, torch.Tensor] | None = None,
         cond_index: torch.Tensor | None = None,
         return_kv: bool = False,
         past_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
-        past_key_padding_mask: torch.Tensor | None = None,
     ) -> torch.Tensor | tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
         if cond.ndim == 2:
             if cond.shape[0] != x.shape[0]:
@@ -223,11 +189,10 @@ class AdaLNDiTBlock(nn.Module):
         attn_hidden = self._modulate(self.norm1(x), shift_msa, scale_msa)
         attn_result = self.attn(
             attn_hidden,
-            key_padding_mask=key_padding_mask,
+            key_padding=key_padding,
             position_embeddings=position_embeddings,
             return_kv=return_kv,
             past_kv=past_kv,
-            past_key_padding_mask=past_key_padding_mask,
         )
         if return_kv:
             attn_out, kv = attn_result

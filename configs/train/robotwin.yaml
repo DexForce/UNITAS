@@ -1,0 +1,13 @@
+datasets:
+  - domain: robotwin
+    root: data/robotwin/manifest.json.gz
+    horizon: 20
+    fps: 15
+    scene_flow: false
+    scene_drop_rate: 0.99
+batch_size: 32
+decoder_lr: 0.0001
+florence_lr: 0.00001
+max_steps: 100000
+strategy: fsdp
+eval_every: 5000

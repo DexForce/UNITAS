@@ -1,0 +1,4 @@
+include train.py evaluation/requirements.txt
+recursive-include configs/train *.yaml
+recursive-include docs *.md
+recursive-include assets *.png *.gif *.json *.npz

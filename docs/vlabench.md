@@ -2,8 +2,8 @@
 
 ## Setup
 
-Use [VLABench `cf588fe`](http://github.com/OpenMOSS/VLABench/tree/cf588fe60c0c7282174fe979f5913170cfe69017)
-and follow its [installation instructions](http://github.com/OpenMOSS/VLABench/blob/cf588fe60c0c7282174fe979f5913170cfe69017/README.md#installation)
+Use [VLABench `cf588fe`](https://github.com/OpenMOSS/VLABench/tree/cf588fe60c0c7282174fe979f5913170cfe69017)
+and follow its [installation instructions](https://github.com/OpenMOSS/VLABench/blob/cf588fe60c0c7282174fe979f5913170cfe69017/README.md#installation)
 in a separate environment, including the simulation assets. Then install the UNITAS client
 and apply its SDK compatibility patch:
 

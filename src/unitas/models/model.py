@@ -106,7 +106,7 @@ def _trajectory_prompt(
 
 
 class UnitasModel(nn.Module):
-    """Florence-2 encoder and MoT decoder for UNITAS inference."""
+    """Florence-2 encoder and MoT decoder shared by training and inference."""
 
     def __init__(
         self,
@@ -338,9 +338,9 @@ class UnitasModel(nn.Module):
         instructions = self._resolve_instructions(batch, B)
         encoded = self.vlm_encoder.encode_images_and_text(rgb, instructions, image_mask=image_mask)
         device = self._decoder_device()
-        vlm_tokens = encoded.vlm_features.detach().to(device)
-        vlm_vision_tokens = encoded.image_features[:, 0].detach().to(device)
-        aux_frustum_vision_tokens = encoded.image_features[:, 1:].detach().to(device)
+        vlm_tokens = encoded.vlm_features.to(device)
+        vlm_vision_tokens = encoded.image_features[:, 0].to(device)
+        aux_frustum_vision_tokens = encoded.image_features[:, 1:].to(device)
         vlm_mask = encoded.attention_mask.detach().to(device).bool()
         Hp, Wp = (int(encoded.processed_image_hw[0]), int(encoded.processed_image_hw[1]))
         merge = int(self.decoder.config.visual_pos_merge_size)
@@ -375,7 +375,7 @@ class UnitasModel(nn.Module):
             aux_visual_extrinsic = vlm_tokens.new_zeros(B, 0, 4, 4)
             aux_frustum_vision_tokens = aux_frustum_vision_tokens[:, :0]
         else:
-            aux_visual_tokens = aux.detach().to(device)
+            aux_visual_tokens = aux.to(device)
             aux_xyz_parts, aux_depth_parts, aux_xyz_mask_parts, aux_tok_mask_parts = (
                 [],
                 [],
