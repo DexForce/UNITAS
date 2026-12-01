@@ -6,7 +6,7 @@
   <a href="https://dexforce.com/technical-report/#/unitas-wam"><img src="https://img.shields.io/badge/-Project%20Page-0A66C2?logo=googlechrome&amp;logoColor=white&amp;labelColor=555" alt="Project Page" /></a>
   <a href="https://arxiv.org/abs/2610.12099"><img src="https://img.shields.io/badge/-Paper-B31B1B?logo=arxiv&amp;logoColor=white&amp;labelColor=555" alt="Paper" /></a>
   <a href="https://huggingface.co/RobbinWang123/Unitas"><img src="https://img.shields.io/badge/%F0%9F%A4%97-Model%20Weights-yellow" alt="Model Weights" /></a>
-  <a href="#datasets"><img src="https://img.shields.io/badge/%F0%9F%A4%97-Datasets-blue" alt="Datasets" /></a>
+  <a href="https://huggingface.co/datasets?author=RobbinWang123&amp;search=UNITAS-"><img src="https://img.shields.io/badge/%F0%9F%A4%97-Datasets-blue" alt="Datasets" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License: Apache 2.0" /></a>
 </p>
 
@@ -28,8 +28,8 @@
 ## 🚀 News
 
 - **[2026-12-01]** 🎉 **Training code and datasets are now released!** You can now reproduce policy and codec training across LIBERO, RoboTwin, and VLABench. See [Datasets](#datasets) and [Training](#training) for details.
-- **[In Progress]** 🔥 We released [**DemoFoundry**](https://robbinw.github.io/DemoFoundry-Web/), a data synthesis pipeline for generating new demonstrations from real-robot recordings. We are using it to pretrain the **next-generation UNITAS model**. Stay tuned!
-- **[2026-11]** ⭐ Released [**UNITAS-Mixed**](https://huggingface.co/RobbinWang123/Unitas#unitas-mixed), a single checkpoint for single-arm (LIBERO, VLABench) and dual-arm (RoboTwin) manipulation as well as future 3D scene motion prediction. To our knowledge, this is the strongest single-checkpoint result across these benchmarks.
+- **[In Progress]** 🔥 We released [DemoFoundry](https://robbinw.github.io/DemoFoundry-Web/), a data synthesis pipeline for generating new demonstrations from real-robot recordings. We are using it to pretrain the **next-generation UNITAS model**. Stay tuned!
+- **[2026-11]** ⭐ Released [UNITAS-Mixed](https://huggingface.co/RobbinWang123/Unitas#unitas-mixed), a single checkpoint for single-arm (LIBERO, VLABench) and dual-arm (RoboTwin) manipulation as well as future 3D scene motion prediction. To our knowledge, this is the **strongest single-checkpoint result** across these benchmarks.
 - **[2026-10-14]** Released [initial model checkpoints](#model-checkpoints) along with code for policy inference, [closed-loop evaluation](#policy-evaluation), and [scene flow prediction and visualization](#scene-flow).
 
 
@@ -172,7 +172,7 @@ Run the UNITAS policy server in the `unitas` environment, and install each simul
 
 <a id="training"></a>
 
-## 🏋️ Training
+## ⚙️ Training
 
 After completing [Installation](#installation), download a dataset and the trajectory codec from the repository root (using LIBERO as an example):
 
