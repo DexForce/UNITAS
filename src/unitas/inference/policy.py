@@ -9,7 +9,7 @@ import torch
 
 from unitas.inference import sampling_mode_for_domain
 from unitas.models.config import temporal_spec_for_domain
-from unitas.inference.runtime import move_batch
+from unitas.inference.runtime import move_batch, resolve_precision
 
 
 class Policy:
@@ -26,6 +26,10 @@ class Policy:
     ):
         self.model, self.args, self.device = (model, args, device)
         self.domain, self.steps, self.seed = (domain, steps, seed)
+        # load_model() saves the resolved precision; other args fall back to "auto".
+        self.precision = getattr(args, "inference_precision", None) or resolve_precision(
+            "auto", device
+        )
         self.sampling_mode = sampling_mode_for_domain(domain)
         self.sampling_generator = (
             torch.Generator(device="cpu") if self.sampling_mode == "episode_cpu" else None
@@ -125,7 +129,7 @@ class Policy:
                 raise ValueError("RoboTwin TCP and model frames do not agree.")
         batch = move_batch(cpu_batch, self.device)
         with torch.autocast(
-            self.device.type, dtype=torch.bfloat16, enabled=self.device.type == "cuda"
+            self.device.type, dtype=torch.bfloat16, enabled=self.precision == "bf16"
         ):
             encoded = self.model.encode_batch(batch)
             if self.sampling_mode == "replan":
