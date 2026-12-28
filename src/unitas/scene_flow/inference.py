@@ -5,21 +5,32 @@ from pathlib import Path
 
 import numpy as np
 
+from unitas.inference.runtime import PRECISIONS, resolve_precision
+
 
 def predict_scene(
-    model, batch, xyz0, *, steps=10, chunk_size=3000, policy_seed=42, scene_seed=210921
+    model,
+    batch,
+    xyz0,
+    *,
+    steps=10,
+    chunk_size=3000,
+    policy_seed=42,
+    scene_seed=210921,
+    precision="auto",
 ):
     import torch
 
     if steps < 1 or chunk_size < 1 or chunk_size > 3000:
         raise ValueError("steps must be positive and chunk_size must be between 1 and 3000")
     device = batch["history_robot_flows"].device
+    precision = resolve_precision(precision, device)
     horizon = int(batch["scene_flow_horizon"].item())
     trajectory = np.empty((horizon + 1, len(xyz0), 3), dtype=np.float32)
     trajectory[0] = xyz0
     with (
         torch.inference_mode(),
-        torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"),
+        torch.autocast(device.type, dtype=torch.bfloat16, enabled=precision == "bf16"),
     ):
         encoded = model.encode_batch(batch)
         kwargs = model.sampling_inputs(batch)
@@ -87,6 +98,12 @@ def main():
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument(
+        "--precision",
+        choices=PRECISIONS,
+        default="auto",
+        help="auto: bf16 on Ampere or newer GPUs, fp32 on older GPUs and CPU",
+    )
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--chunk-size", type=int, default=3000)
     parser.add_argument("--policy-seed", type=int, default=42)
@@ -95,7 +112,9 @@ def main():
     from unitas.inference.runtime import load_model
     from unitas.scene_flow.io import load_input
 
-    model, _, device = load_model(args.checkpoint, args.florence_dir, args.device)
+    model, saved_args, device = load_model(
+        args.checkpoint, args.florence_dir, args.device, precision=args.precision
+    )
     batch, xyz0, colors, domain, instruction = load_input(args.input, device)
     prediction = predict_scene(
         model,
@@ -105,6 +124,7 @@ def main():
         chunk_size=args.chunk_size,
         policy_seed=args.policy_seed,
         scene_seed=args.scene_seed,
+        precision=saved_args.inference_precision,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -118,6 +138,7 @@ def main():
         policy_seed=args.policy_seed,
         scene_seed=args.scene_seed,
         steps=args.steps,
+        precision=saved_args.inference_precision,
     )
 
 

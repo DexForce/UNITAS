@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from unitas.inference import ACTION_DIMENSIONS
 from unitas.inference.observations import decode_arrays
+from unitas.inference.runtime import PRECISIONS
 
 
 class ActRequest(BaseModel):
@@ -76,6 +77,12 @@ def main():
     parser.add_argument("--domain", choices=list(ACTION_DIMENSIONS), required=True)
     parser.add_argument("--assets-dir", type=Path)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument(
+        "--precision",
+        choices=PRECISIONS,
+        default="auto",
+        help="auto: bf16 on Ampere or newer GPUs, fp32 on older GPUs and CPU",
+    )
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--execute-steps", type=int)
     parser.add_argument("--seed", type=int, default=160484)
@@ -103,6 +110,7 @@ def main():
         args.device,
         inference_kind=args.domain,
         seed=args.seed,
+        precision=args.precision,
     )
     policy = Policy(
         model,
@@ -122,6 +130,7 @@ def main():
         "sampling_seed": args.seed,
         "sampling_mode": policy.sampling_mode,
         "florence_dtype": saved_args.florence_dtype,
+        "precision": saved_args.inference_precision,
         "florence_attention": saved_args.florence_attn_implementation,
         "state_conditioning": saved_args.action_flow_mot_state_conditioning,
         "context_conditioning": saved_args.action_flow_context_conditioning,

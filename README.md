@@ -125,6 +125,8 @@ Florence can use FlashAttention 2 when the CUDA toolkit and GPU support it. The 
 python -m pip install "flash-attn>=2.6,<3" --no-build-isolation
 ```
 
+Inference runs in bf16 autocast on Ampere or newer GPUs (compute capability 8.0+). On older GPUs, such as the T4 in Colab, and on CPU it runs in fp32. Pass `--precision {auto,bf16,fp32}` to `server.py` or `scene_flow/inference.py` to choose it yourself; fp32 always uses SDPA attention.
+
 ### Base VLM Encoder
 
 Download [Florence-2-large](https://huggingface.co/microsoft/Florence-2-large) to `checkpoints/Florence-2-large`. All UNITAS checkpoints share this encoder:

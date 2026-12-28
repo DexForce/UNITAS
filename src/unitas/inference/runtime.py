@@ -6,6 +6,28 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+PRECISIONS = ("auto", "bf16", "fp32")
+
+
+def resolve_precision(precision: str, device) -> str:
+    """Return "bf16" or "fp32" for inference on this device.
+
+    "auto" uses bf16 only on CUDA GPUs with compute capability 8.0 or higher
+    (Ampere and newer). Older GPUs, such as the T4, and the CPU use fp32.
+    """
+    import torch
+
+    if precision not in PRECISIONS:
+        raise ValueError(f"precision must be one of {PRECISIONS}, got {precision!r}")
+    device = torch.device(device)
+    if precision == "auto":
+        if device.type == "cuda" and torch.cuda.get_device_capability(device)[0] >= 8:
+            return "bf16"
+        return "fp32"
+    if precision == "bf16" and device.type != "cuda":
+        raise ValueError("bf16 inference needs a CUDA device; use fp32 or auto")
+    return precision
+
 
 def load_model(
     checkpoint: Path,
@@ -14,7 +36,13 @@ def load_model(
     *,
     inference_kind: str = "scene_flow",
     seed: int = 160484,
+    precision: str = "auto",
 ):
+    """Load a checkpoint for inference.
+
+    ``precision`` is resolved with ``resolve_precision`` and saved in the
+    returned args as ``inference_precision``.
+    """
     import torch
 
     from unitas.models.model import UnitasModel
@@ -42,6 +70,7 @@ def load_model(
     if backend not in {"florence", "florence2"}:
         raise ValueError("This release supports Florence-2 checkpoints.")
     target = torch.device(device)
+    resolved_precision = resolve_precision(precision, target)
     if inference_kind == "libero":
         configure_determinism(seed)
     overrides = {
@@ -53,7 +82,9 @@ def load_model(
         "florence_cache_dir": None,
         "florence_local_files_only": True,
         "florence_dtype": "fp32",
-        "florence_attn_implementation": "auto",
+        # FlashAttention 2 needs bf16 or fp16, so fp32 uses SDPA (as in training).
+        "florence_attn_implementation": "auto" if resolved_precision == "bf16" else "sdpa",
+        "inference_precision": resolved_precision,
         "action_flow_mot_state_conditioning": "zero_vector",
         "action_flow_context_conditioning": "zero_vector",
     }
