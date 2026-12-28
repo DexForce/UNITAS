@@ -185,6 +185,8 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         z_far: float = 2.0,
         attn_dim: int | None = None,
         subpatch_valid_threshold: float = 1.0,
+        route_force_prob: float = 0.1,
+        route_force_warmup_epochs: float = 0.0,
         premerge_vision_queries: bool = False,
         backbone: HighResPatch3DPositionEmbedding | None = None,
     ) -> None:
@@ -203,6 +205,10 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         self.attn_dim = int(attn_dim or self.backbone.num_pos_feats)
         self.premerge_vision_queries = bool(premerge_vision_queries)
         self.subpatch_valid_threshold = float(subpatch_valid_threshold)
+        self.route_force_prob = route_force_prob
+        self.route_force_warmup_epochs = route_force_warmup_epochs
+        self.train_epoch = 0.0
+        self.register_load_state_dict_pre_hook(self._check_depth_checkpoint)
         F = self.backbone.freq_out_channels
         C = self.backbone.num_pos_feats
         if self.premerge_vision_queries:
@@ -225,6 +231,15 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
             torch.linspace(float(z_near), float(z_far), int(num_depth_samples)),
             persistent=False,
         )
+
+    @staticmethod
+    def _check_depth_checkpoint(module, state_dict, prefix, *args):
+        if prefix + "patch_merge.0.weight" in state_dict:
+            raise ValueError(
+                "This checkpoint uses HighResPatch3DPositionEmbedding and has no frustum "
+                "router weights. Set action_flow_use_frustum_pe_routing=False "
+                "(model.use_frustum_pe_routing: false in the training YAML)."
+            )
 
     def _vision_queries(self, vision_feat: torch.Tensor, n_spatial: int) -> torch.Tensor:
         """Build ``[B,N,4,attn_dim]`` depth-route queries."""
@@ -282,8 +297,15 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         ).view(B, N, 4, K, 4)[..., :3]
         return (xyz_cam.to(dtype=dtype), xyz_world.to(dtype=dtype))
 
-    def _route(self, vision_feat: torch.Tensor, xyz_cam: torch.Tensor, xyz_world: torch.Tensor):
-        """Q (vision) / K (cam) / V (world); returns subpatch features and depth weights."""
+    def _route(
+        self,
+        vision_feat: torch.Tensor,
+        xyz_cam: torch.Tensor,
+        xyz_world: torch.Tensor,
+        *,
+        return_distill: bool = False,
+    ):
+        """Route world features using visual queries and camera-frame keys."""
         B, N, _, K, _ = xyz_cam.shape
         q = self._vision_queries(vision_feat, N)
         with torch.no_grad():
@@ -299,7 +321,8 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         logits = (q.unsqueeze(-2) * keys).sum(-1) * (1.0 / math.sqrt(self.attn_dim))
         attn = torch.softmax(logits, dim=-1)
         sub_route = self.out_proj((attn.unsqueeze(-1) * values).sum(dim=3))
-        return (sub_route, attn)
+        freq_route = (attn.unsqueeze(-1) * freq_world).sum(dim=3) if return_distill else None
+        return (sub_route, attn, freq_route)
 
     def _broadcast(self, values_sub: torch.Tensor, height: int, width: int) -> torch.Tensor:
         """``[B,N,4,C]`` constant-fill each 16×16 → ``[B,H,W,C]``."""
@@ -323,10 +346,14 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         vision_feat: torch.Tensor | None = None,
         intrinsic: torch.Tensor | None = None,
         extrinsic: torch.Tensor | None = None,
+        return_distill: bool = False,
     ):
         if vision_feat is None or intrinsic is None or extrinsic is None:
             pos, patch_mask = self.backbone(xyz_hw, xyz_mask_hw)
-            return (pos, patch_mask, {"xyz_routed_hw": xyz_hw})
+            extras = {"xyz_routed_hw": xyz_hw}
+            if return_distill:
+                extras["frustum_pe_distill_loss"] = pos.new_zeros(())
+            return (pos, patch_mask, extras)
         B, H, W, _ = xyz_hw.shape
         m = self.backbone.merge_size
         N = H // m * (W // m)
@@ -340,16 +367,34 @@ class FrustumRoutedHighResPatch3DPositionEmbedding(nn.Module):
         )
         sub_use_depth = sub_reliable
         depth_mask_for_xyz = depth_mask
+        # Drop a whole view per sample, retaining its measured depth for supervision.
+        if (
+            self.training
+            and self.route_force_prob > 0
+            and self.train_epoch >= self.route_force_warmup_epochs
+        ):
+            keep = torch.rand(B, 1, 1, device=xyz_hw.device) >= self.route_force_prob
+            sub_use_depth = sub_reliable & keep
+            depth_mask_for_xyz = depth_mask & keep
         freq_depth = self.backbone.encode_xyz_to_freq(xyz_hw)
-        sub_depth = self.backbone.patch_merge(self.backbone.reshape_freq_to_subpatches(freq_depth))
+        sub_freq = self.backbone.reshape_freq_to_subpatches(freq_depth)
+        sub_depth = self.backbone.patch_merge(sub_freq)
         xyz_cam, xyz_world = self._candidate_xyz(intrinsic, extrinsic, H, W, freq_depth.dtype)
-        sub_route, attn = self._route(vision_feat, xyz_cam, xyz_world)
+        sub_route, attn, freq_route = self._route(
+            vision_feat, xyz_cam, xyz_world, return_distill=return_distill
+        )
         sub_hybrid = torch.where(sub_use_depth.unsqueeze(-1), sub_depth, sub_route)
         pos = self.backbone.position_embedding_head(sub_hybrid.mean(dim=2))
         patch_mask = torch.ones(B, N, device=pos.device, dtype=torch.bool)
         xyz_route = self._broadcast((attn.unsqueeze(-1) * xyz_world).sum(dim=3), H, W)
         xyz_hybrid = torch.where(depth_mask_for_xyz.unsqueeze(-1), xyz_hw, xyz_route)
-        extras: dict[str, torch.Tensor] = {"xyz_routed_hw": xyz_hybrid}
+        extras = {"xyz_routed_hw": xyz_hybrid}
+        if freq_route is not None:
+            # Eq. (7) matches world Fourier features before either learned projection.
+            target = sub_freq.detach().unflatten(-1, (-1, freq_depth.shape[-1])).mean(dim=-2)
+            error = (freq_route.float() - target.float()).square().mean(dim=-1)
+            total = error.masked_fill(~sub_reliable, 0).sum()
+            extras["frustum_pe_distill_loss"] = total / sub_reliable.sum().clamp_min(1)
         return (pos, patch_mask, extras)
 
 

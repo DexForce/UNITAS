@@ -36,6 +36,25 @@ torchrun --standalone --nproc_per_node=8 train.py \
 
 To train on RoboTwin or VLABench, replace `--config` with `configs/train/robotwin.yaml` or `configs/train/vlabench.yaml`. Saved checkpoints (`checkpoint-*.pt`) can be passed directly to [`src/unitas/inference/server.py`](../src/unitas/inference/server.py) for closed-loop benchmark evaluation.
 
+### Mixed RGB and RGB-D training
+
+Use the [mixed-depth training command](../README.md#training-with-missing-depth) from the repository root.
+
+The [mixed recipe](../configs/train/mixed_depth.yaml) uses all available LIBERO depth,
+only RoboTwin's head-camera depth (`depth_views: [0]`), and RGB-only VLABench
+(`depth_views: []`). Omit `depth_views` to use the measurements present in each episode.
+Keep camera calibration and RGB for every observed view. Missing depth streams and zero
+depth values provide no PE target. Scene flow requires measured depth in the primary view.
+
+With `model.use_frustum_pe_routing: true`, each fully valid 16×16 region supervises the
+router in world Fourier space. Training sums the per-view means and adds 0.1 times that
+sum to the flow objective. From the first training step, each image has a 10% chance of
+using the router while retaining its depth target. To delay this, set
+`model.frustum_pe_route_force_warmup_epochs` above its default of 0. This setting is
+independent of learning-rate warmup. The other recipes keep routing disabled.
+Use `--codec` to start a routed model or `--init` / `--resume` with a routed checkpoint.
+A depth-only policy checkpoint requires `model.use_frustum_pe_routing: false`.
+
 ### Hardware & Batch Size
 
 - **Recommended setup**: **8× 80 GB GPUs** with FSDP (`strategy: fsdp`, enabled by default in all policy configs).

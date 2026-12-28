@@ -144,23 +144,14 @@ def _scan_vlabench_episodes(root: Path) -> list[VLABenchEpisodeRecord]:
                 continue
             if not all((key in handle for key in required)):
                 continue
+            cameras = handle.get("cameras", {})
             if not all(
-                (
-                    name in handle.get("cameras", {})
-                    and all(
-                        (
-                            key in handle[f"cameras/{name}"]
-                            for key in (
-                                "rgb",
-                                "depth",
-                                "part_mask",
-                                "intrinsic",
-                                "camera_to_robot_base",
-                            )
-                        )
-                    )
-                    for name in VLABENCH_CAMERA_NAMES
+                name in cameras
+                and all(
+                    key in cameras[name] for key in ("rgb", "intrinsic", "camera_to_robot_base")
                 )
+                and ("depth" not in cameras[name] or "part_mask" in cameras[name])
+                for name in VLABENCH_CAMERA_NAMES
             ):
                 continue
             num_frames = int(handle.attrs.get("num_frames", handle["trajectory"].shape[0]))
@@ -231,10 +222,7 @@ def _decode_camera(
         rgb = np.asarray(
             video_cache.decode(f"{camera_name}/rgb", source["rgb"], "rgb24")[start], dtype=np.uint8
         )
-        depth_mm = np.asarray(
-            video_cache.decode(f"{camera_name}/depth", source["depth"], "gray16le")[start],
-            dtype=np.float32,
-        )
+        depth_mm = video_cache.depth_frame(camera_name, source.get("depth"), start, rgb.shape[:2])
     else:
         rgb = np.zeros((1, 1, 3), dtype=np.uint8)
         depth_mm = np.zeros((1, 1), dtype=np.float32)
@@ -244,7 +232,7 @@ def _decode_camera(
         "intrinsic": intrinsic,
         "extrinsic": np.linalg.inv(camera_to_base).astype(np.float32),
     }
-    if not build_scene:
+    if not build_scene or not (depth_mm > 0).any():
         return (camera, None)
     part_mask = np.asarray(source["part_mask"][start], dtype=np.uint16)
     points_grid = backproject_depth(depth_mm, intrinsic, camera_to_base)

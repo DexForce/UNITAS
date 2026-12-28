@@ -142,6 +142,12 @@ class EpisodeStream(IterableDataset):
     def load_clip(self, source, episode, start):
         data = self.config.datasets[source]
         sample = self.datasets[source].load_clip_at(episode, start)
+        if data.depth_views is not None:
+            # Keep RGB and calibration even when this view has no observed depth.
+            for view in range(3):
+                if view not in data.depth_views:
+                    key = f"cam{view}_initial_depth"
+                    sample[key] = torch.zeros_like(sample[key])
         sample["__temporal_spec__"] = dict(
             prediction_horizon=data.horizon,
             history_horizon=data.horizon,

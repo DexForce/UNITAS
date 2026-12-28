@@ -61,6 +61,8 @@ class UnitasDecoder(nn.Module):
                 z_near=cfg.frustum_pe_z_near,
                 z_far=cfg.frustum_pe_z_far,
                 subpatch_valid_threshold=cfg.frustum_pe_subpatch_valid_threshold,
+                route_force_prob=cfg.frustum_pe_route_force_prob,
+                route_force_warmup_epochs=cfg.frustum_pe_route_force_warmup_epochs,
                 premerge_vision_queries=bool(cfg.frustum_premerge_vision_queries),
             )
         else:
@@ -170,6 +172,7 @@ class UnitasDecoder(nn.Module):
         vision_feat: torch.Tensor | None = None,
         intrinsic: torch.Tensor | None = None,
         extrinsic: torch.Tensor | None = None,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor | None, torch.Tensor | None]:
         """Returns ``(pos_bias, xyz_for_rope)``; xyz_for_rope may be hybrid frustum xyz."""
         if xyz is None:
@@ -210,6 +213,7 @@ class UnitasDecoder(nn.Module):
                     vision_feat=view_feat,
                     intrinsic=view_K,
                     extrinsic=view_E,
+                    pe_losses=pe_losses,
                     scatter=False,
                 )
                 spatial_parts.append(pos_b)
@@ -228,6 +232,7 @@ class UnitasDecoder(nn.Module):
                 vision_feat=vision_feat,
                 intrinsic=intrinsic,
                 extrinsic=extrinsic,
+                pe_losses=pe_losses,
                 scatter=True,
             )
         finite_mask = torch.isfinite(xyz).all(dim=-1)
@@ -248,6 +253,7 @@ class UnitasDecoder(nn.Module):
         vision_feat: torch.Tensor | None = None,
         intrinsic: torch.Tensor | None = None,
         extrinsic: torch.Tensor | None = None,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         pos, xyz_rope = self._position_bias(
             xyz,
@@ -261,6 +267,7 @@ class UnitasDecoder(nn.Module):
             vision_feat=vision_feat,
             intrinsic=intrinsic,
             extrinsic=extrinsic,
+            pe_losses=pe_losses,
         )
         if pos is not None:
             hidden = hidden + pos
@@ -318,6 +325,7 @@ class UnitasDecoder(nn.Module):
         intrinsic: torch.Tensor | None = None,
         extrinsic: torch.Tensor | None = None,
         scatter: bool = True,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """High-res / frustum PE. Returns ``(pos_or_scattered, xyz_hw_hybrid)``."""
         depth_mask = self._resolve_depth_valid_mask(depth_valid_mask, xyz_hw)
@@ -331,7 +339,10 @@ class UnitasDecoder(nn.Module):
                 vision_feat=vision_feat.to(dtype=pos_dtype) if vision_feat is not None else None,
                 intrinsic=intrinsic,
                 extrinsic=extrinsic,
+                return_distill=pe_losses is not None,
             )
+            if pe_losses is not None:
+                pe_losses.append(extras["frustum_pe_distill_loss"])
             xyz_hybrid = extras["xyz_routed_hw"].to(dtype=xyz_hw.dtype)
         else:
             pos, _ = pe(xyz_in, depth_mask)
@@ -524,6 +535,7 @@ class UnitasDecoder(nn.Module):
         aux_visual_extrinsic: torch.Tensor | None = None,
         vlm_vision_tokens: torch.Tensor | None = None,
         aux_frustum_vision_tokens: torch.Tensor | None = None,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """Returns projected context hiddens and (possibly frustum-filled) xyz grids."""
         vlm_hidden = self.vlm_proj(vlm_tokens)
@@ -547,6 +559,7 @@ class UnitasDecoder(nn.Module):
                 vision_feat=vlm_feat,
                 intrinsic=vlm_intrinsic,
                 extrinsic=vlm_extrinsic,
+                pe_losses=pe_losses,
             )
             if vlm_xyz_out is None:
                 vlm_xyz_out = vlm_xyz
@@ -566,6 +579,7 @@ class UnitasDecoder(nn.Module):
                     vision_feat=aux_frustum_feat,
                     intrinsic=aux_visual_intrinsic,
                     extrinsic=aux_visual_extrinsic,
+                    pe_losses=pe_losses,
                 )
                 if aux_xyz_out is None:
                     aux_xyz_out = aux_visual_xyz
@@ -699,6 +713,7 @@ class UnitasDecoder(nn.Module):
         vlm_vision_tokens: torch.Tensor | None = None,
         aux_frustum_vision_tokens: torch.Tensor | None = None,
         return_rope_position_ids: bool = False,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> (
         tuple[torch.Tensor, torch.Tensor, dict[str, slice]]
         | tuple[torch.Tensor, torch.Tensor, dict[str, slice], torch.Tensor]
@@ -740,6 +755,7 @@ class UnitasDecoder(nn.Module):
             aux_visual_extrinsic=aux_visual_extrinsic,
             vlm_vision_tokens=vlm_vision_tokens,
             aux_frustum_vision_tokens=aux_frustum_vision_tokens,
+            pe_losses=pe_losses,
         )
         history_gripper_hidden = self._gripper_latent_to_hidden(
             history_gripper_tokens, gripper_xyz0, gripper_xyz0_mask, token_type_idx=0
@@ -940,6 +956,7 @@ class UnitasDecoder(nn.Module):
         prefix_kv_cache: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
         prefix_key_padding_mask: torch.Tensor | None = None,
         _sequence_cache: dict | None = None,
+        pe_losses: list[torch.Tensor] | None = None,
     ) -> torch.Tensor | tuple[torch.Tensor, ...]:
         """Predict the rectified-flow vector field in gripper-flow state space."""
         cached = None if _sequence_cache is None else _sequence_cache.get("prepared")
@@ -972,6 +989,7 @@ class UnitasDecoder(nn.Module):
                 scene_flow_mask=scene_flow_mask,
                 scene_xyz=scene_xyz,
                 return_rope_position_ids=self.uses_rope4d_position,
+                pe_losses=pe_losses,
             )
             if self.uses_rope4d_position:
                 x, mask, slices, rope_position_ids = sequence_out

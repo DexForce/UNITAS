@@ -62,6 +62,15 @@ class EpisodeVideoCache:
             self.videos[key] = frames
         return frames
 
+    def depth_frame(
+        self, camera: str, dataset: h5py.Dataset | None, start: int, image_hw: tuple[int, int]
+    ) -> np.ndarray:
+        """Keep calibrated RGB-only views with an all-invalid depth map."""
+        if dataset is None:
+            return np.zeros(image_hw, dtype=np.float32)
+        frame = self.decode(f"{camera}/depth", dataset, "gray16le")[start]
+        return np.asarray(frame, dtype=np.float32)
+
     def __getstate__(self) -> dict:
         return {"episode_key": None, "videos": {}}
 

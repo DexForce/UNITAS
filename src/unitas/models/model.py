@@ -142,7 +142,7 @@ class UnitasModel(nn.Module):
             frustum_premerge_vision_queries=False,
             visual_pos_merge_size=int(getattr(args, "action_flow_visual_pos_merge_size", 32)),
             use_frustum_pe_routing=_as_bool(
-                getattr(args, "action_flow_use_frustum_pe_routing", True)
+                getattr(args, "action_flow_use_frustum_pe_routing", False)
             ),
             frustum_pe_num_depth_samples=int(
                 getattr(args, "action_flow_frustum_pe_num_depth_samples", 64)
@@ -151,6 +151,15 @@ class UnitasModel(nn.Module):
             frustum_pe_z_far=float(getattr(args, "action_flow_frustum_pe_z_far", 2.0)),
             frustum_pe_subpatch_valid_threshold=float(
                 getattr(args, "action_flow_frustum_pe_subpatch_valid_threshold", 1.0)
+            ),
+            frustum_pe_distill_weight=float(
+                getattr(args, "action_flow_frustum_pe_distill_weight", 0.1)
+            ),
+            frustum_pe_route_force_prob=float(
+                getattr(args, "action_flow_frustum_pe_route_force_prob", 0.1)
+            ),
+            frustum_pe_route_force_warmup_epochs=float(
+                getattr(args, "action_flow_frustum_pe_route_force_warmup_epochs", 0.0)
             ),
             time_dim=int(getattr(args, "action_flow_time_dim", 32)),
             max_prediction_time=float(getattr(args, "action_flow_max_prediction_time", 2.0)),

@@ -22,7 +22,7 @@ def train_loop(
     config,
     *,
     validation,
-    data_fingerprint,
+    dataset,
     output,
     device,
     rank,
@@ -31,7 +31,19 @@ def train_loop(
     logger,
 ):
     start = time.monotonic()
+    if config.model.use_frustum_pe_routing:
+        clips_per_epoch = sum(
+            reader.clip_count(i)
+            for reader, episodes in zip(dataset.datasets, dataset.episodes)
+            for i in episodes
+        )
+        global_batch = config.batch_size * world * config.gradient_accumulation
     while step < config.max_steps:
+        if config.model.use_frustum_pe_routing:
+            # The weighted stream has no epoch boundary. Count consumed clips on resume too.
+            raw_model.decoder.visual_position_embedding.train_epoch = (
+                step * global_batch / clips_per_epoch
+            )
         scale = min(1.0, (step + 1) / config.warmup_steps) if config.warmup_steps else 1.0
         for group in optimizer.param_groups:
             group["lr"] = group["initial_lr"] * scale
@@ -78,7 +90,7 @@ def train_loop(
                 )
                 records.append(record)
         if step % config.save_every == 0 or step == config.max_steps:
-            save_checkpoint(model, raw_model, optimizer, config, step, output, data_fingerprint)
+            save_checkpoint(model, raw_model, optimizer, config, step, output, dataset.fingerprint)
         if validation is not None and (step % config.eval_every == 0 or step == config.max_steps):
             metrics = evaluate(model, validation, config, raw_model.args, device, rank, world)
             if rank == 0:

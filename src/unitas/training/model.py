@@ -20,10 +20,6 @@ class TrainingModel(UnitasModel):
     ):
         if stage not in {"codec", "flow"}:
             raise ValueError("stage must be codec or flow")
-        if self.config.use_frustum_pe_routing:
-            raise ValueError(
-                "These simulation training recipes use depth PE without frustum routing."
-            )
         self.config.train_stage = stage
         self.requires_grad_(stage == "flow")
         self.decoder.flow_chunk_codec.requires_grad_(stage == "codec")

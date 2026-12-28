@@ -199,6 +199,20 @@ torchrun --standalone --nproc_per_node=8 train.py \
 - **Scene Flow Supervision**: Example configs train on actions by default; set `scene_flow: true` in the dataset config to add scene flow supervision.
 - **Full Guide**: See [`docs/training.md`](docs/training.md) for codec training, multi-domain configs, validation, resumption, and W&B logging.
 
+### Training with Missing Depth
+
+Use [`mixed_depth.yaml`](configs/train/mixed_depth.yaml) when some or all training views lack depth, or when you train on RGB-D and run inference with RGB only. Keep only the datasets you use in the config.
+
+```bash
+torchrun --standalone --nproc_per_node=8 train.py \
+  --config configs/train/mixed_depth.yaml \
+  --florence-dir checkpoints/Florence-2-large \
+  --codec checkpoints/unitas_codec_all_domain.pt \
+  --output outputs/mixed_depth
+```
+
+Set `model.frustum_pe_route_force_prob` to control how often each RGB-D view uses the RGB-only route during training. The default is `0.1` (10%). Set it to `0.5` for 50%. Views without depth always use the router.
+
 <a id="license"></a>
 
 ## 📄 License

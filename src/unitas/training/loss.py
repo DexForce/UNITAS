@@ -545,6 +545,10 @@ def compute_loss(
     action_t = action_timestep[:, None, None]
     mot_action_xt = (1.0 - action_t) * action_noise + action_t * clean_action
     mot_action_target = clean_action - action_noise
+    # Collect one normalized loss per view, scoped to this forward pass.
+    pe_weight = decoder.config.frustum_pe_distill_weight
+    distill = decoder.training and decoder.config.use_frustum_pe_routing and pe_weight > 0
+    pe_losses = [] if distill else None
     main_out = decoder(
         vlm_tokens=vlm_tokens,
         aux_visual_tokens=aux_visual_tokens,
@@ -575,6 +579,7 @@ def compute_loss(
         scene_xyz=None if scene_flow is None else scene_flow.xyz0,
         scene_timestep=scene_timestep,
         return_mot_kv=True,
+        pe_losses=pe_losses,
     )
     gripper_vf, scene_vf, mot_kv_cache, mot_main_mask = main_out
     mot_action_vf = decoder.mot_action_head(
@@ -617,4 +622,10 @@ def compute_loss(
         "latent_ema_std_mean": latent_ema_std_mean.detach(),
         "latent_batch_std_mean": latent_batch_std_mean.detach(),
     }
+    if pe_losses is not None:
+        pe_loss = sum(pe_losses, flow_objective.new_zeros(()))
+        weighted_pe_loss = pe_weight * pe_loss
+        out["loss"] = flow_objective + weighted_pe_loss
+        out["frustum_pe_distill_loss"] = pe_loss.detach()
+        out["weighted_frustum_pe_distill_loss"] = weighted_pe_loss.detach()
     return out

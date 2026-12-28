@@ -132,16 +132,11 @@ def _scan_robotwin_episodes(root: Path) -> list[EpisodeRecord]:
             )
             camera_names = ("head_camera", "left_camera", "right_camera")
             has_cameras = all(
-                (
-                    f"cameras/{camera_name}/depth_avi_bytes" in handle
-                    and any(
-                        (
-                            f"cameras/{camera_name}/{rgb_field}" in handle
-                            for rgb_field in ("rgb_jpeg_bytes", "rgb_mp4_bytes")
-                        )
-                    )
-                    for camera_name in camera_names
+                any(
+                    f"cameras/{camera_name}/{rgb_field}" in handle
+                    for rgb_field in ("rgb_jpeg_bytes", "rgb_mp4_bytes")
                 )
+                for camera_name in camera_names
             )
             if not has_cameras or not all((key in handle for key in required)):
                 continue
@@ -354,11 +349,10 @@ class RobotWinEpisodeDataset(Dataset):
                 rgb = self.video_cache.decode(
                     f"{camera_name}/rgb", source["rgb_mp4_bytes"], "rgb24"
                 )[start]
-            depth_mm = self.video_cache.decode(
-                f"{camera_name}/depth", source["depth_avi_bytes"], "gray16le"
-            )[start]
             rgb = np.asarray(rgb, dtype=np.uint8)
-            depth_mm = np.asarray(depth_mm, dtype=np.float32)
+            depth_mm = self.video_cache.depth_frame(
+                camera_name, source.get("depth_avi_bytes"), start, rgb.shape[:2]
+            )
         else:
             rgb = np.zeros((1, 1, 3), dtype=np.uint8)
             depth_mm = np.zeros((1, 1), dtype=np.float32)
@@ -370,7 +364,7 @@ class RobotWinEpisodeDataset(Dataset):
             "intrinsic": intrinsic,
             "extrinsic": extrinsic,
         }
-        if not build_scene:
+        if not build_scene or not (depth_mm > 0).any():
             return (camera_payload, None)
         part_mask = np.asarray(source["part_mask"][start], dtype=np.uint16)
         points_grid = backproject_depth(depth_mm, intrinsic, camera_to_base)

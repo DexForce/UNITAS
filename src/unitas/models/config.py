@@ -26,11 +26,14 @@ class DecoderConfig:
     frustum_vision_dim: int | None = None
     frustum_premerge_vision_queries: bool = False
     visual_pos_merge_size: int = 32
-    use_frustum_pe_routing: bool = True
+    use_frustum_pe_routing: bool = False
     frustum_pe_num_depth_samples: int = 64
     frustum_pe_z_near: float = 0.1
     frustum_pe_z_far: float = 2.0
     frustum_pe_subpatch_valid_threshold: float = 1.0
+    frustum_pe_distill_weight: float = 0.1
+    frustum_pe_route_force_prob: float = 0.1
+    frustum_pe_route_force_warmup_epochs: float = 0.0
     depth: int = 24
     num_heads: int = 16
     hidden_size: int = 1024

@@ -123,13 +123,13 @@ def run(options, config, device, rank, world):
     ):
         raise RuntimeError("FlashAttention 2 was requested for Florence but is unavailable")
     if saved is not None:
+        load_weights(raw_model, saved)
         if options.resume:
             validate_resume(saved, config, world, dataset.fingerprint)
             if saved["attention"] != raw_model.florence_encoder.attn_implementation:
                 raise ValueError("Resume requires the same resolved Florence attention backend")
             if saved["decoder_attention"] != raw_model.decoder_attention:
                 raise ValueError("Resume requires the same resolved decoder attention backend")
-        load_weights(raw_model, saved)
     elif options.codec:
         load_codec(raw_model, options.codec)
     raw_model.configure_training(
@@ -219,7 +219,7 @@ def run(options, config, device, rank, world):
             iterator,
             config,
             validation=validation,
-            data_fingerprint=dataset.fingerprint,
+            dataset=dataset,
             output=output,
             device=device,
             rank=rank,

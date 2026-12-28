@@ -19,6 +19,7 @@ class DatasetConfig:
     horizon: int
     fps: float
     weight: float = 1.0
+    depth_views: list[int] | None = None
     scene_flow: bool = False
     scene_drop_rate: float = 0.99
     grid_size: float = 0.005
@@ -27,6 +28,11 @@ class DatasetConfig:
     def __post_init__(self):
         if self.domain not in READERS:
             raise ValueError(f"Unsupported dataset: {self.domain}")
+        if self.depth_views is not None and (
+            not isinstance(self.depth_views, list)
+            or any(type(i) is not int or i not in (0, 1, 2) for i in self.depth_views)
+        ):
+            raise ValueError("depth_views must contain camera indices 0, 1 or 2")
         if not self.root or self.horizon <= 0 or not math.isfinite(self.fps) or self.fps <= 0:
             raise ValueError("Datasets require a root and positive horizon/fps")
         if not math.isfinite(self.weight) or self.weight <= 0 or not 0 <= self.scene_drop_rate < 1:
@@ -47,9 +53,27 @@ class ModelConfig:
     vlm_num_image_tokens: int = 50
     visual_pos_merge_size: int = 32
     position_encoding: str = "additive"
+    use_frustum_pe_routing: bool = False
+    frustum_pe_distill_weight: float = 0.1
+    frustum_pe_route_force_prob: float = 0.1
+    frustum_pe_route_force_warmup_epochs: float = 0.0
     max_prediction_time: float = 3.0
     time_dim: int = 32
     mlp_ratio: float = 4.0
+
+    def __post_init__(self):
+        if not isinstance(self.use_frustum_pe_routing, bool):
+            raise ValueError("use_frustum_pe_routing must be a boolean")
+        if self.use_frustum_pe_routing and self.position_encoding not in {
+            "additive",
+            "additive_rope4d",
+        }:
+            raise ValueError("Frustum routing requires additive position encoding")
+        if not 0 <= self.frustum_pe_route_force_prob <= 1:
+            raise ValueError("frustum_pe_route_force_prob must be in [0, 1]")
+        for key in ("frustum_pe_distill_weight", "frustum_pe_route_force_warmup_epochs"):
+            if not math.isfinite(getattr(self, key)) or getattr(self, key) < 0:
+                raise ValueError(f"{key} must be finite and nonnegative")
 
 
 @dataclass
@@ -154,7 +178,6 @@ class TrainConfig:
         values = {f"action_flow_{key}": value for key, value in asdict(self.model).items()}
         values.update(
             action_flow_attn_type="mot",
-            action_flow_use_frustum_pe_routing=False,
             action_flow_camera="cam0",
             action_flow_vlm_backend="florence2",
             action_flow_context_conditioning="zero_vector",

@@ -20,6 +20,8 @@ from torch.distributed.fsdp import (
     FullyShardedDataParallel as FSDP,
 )
 
+from .config import DatasetConfig, ModelConfig
+
 
 def load_weights(model, saved):
     state = saved["model"]
@@ -143,6 +145,9 @@ def validate_resume(saved, config, world_size, data_fingerprint):
     ignored = {"max_steps", "log_every", "save_every", "eval_every", "eval_samples", "eval_steps", "wandb"}
     rates = ("decoder_lr", "florence_lr")
     previous = {"split_version": 1, **saved["config"]}
+    # Older depth-only checkpoints predate the optional routing and depth-view fields.
+    previous["model"] = asdict(ModelConfig(**previous["model"]))
+    previous["datasets"] = [asdict(DatasetConfig(**d)) for d in previous["datasets"]]
     changed = [
         key for key in current
         if key not in ignored and key not in rates and current[key] != previous.get(key)

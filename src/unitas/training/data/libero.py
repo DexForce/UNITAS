@@ -141,12 +141,8 @@ def _scan_libero_episodes(root: Path, paths: list[Path]) -> list[LiberoEpisodeRe
                     continue
                 cameras = group.get("cameras")
                 if cameras is None or not all(
-                    (
-                        name in cameras
-                        and "rgb_mp4_bytes" in cameras[name]
-                        and ("depth_avi_bytes" in cameras[name])
-                        for _, name in CAMERA_LAYOUT
-                    )
+                    name in cameras and "rgb_mp4_bytes" in cameras[name]
+                    for _, name in CAMERA_LAYOUT
                 ):
                     continue
                 num_frames = int(
@@ -212,11 +208,8 @@ def decode_camera(
             video_cache.decode(f"{camera_name}/rgb", source["rgb_mp4_bytes"], "rgb24")[start],
             dtype=np.uint8,
         )
-        depth_mm = np.asarray(
-            video_cache.decode(f"{camera_name}/depth", source["depth_avi_bytes"], "gray16le")[
-                start
-            ],
-            dtype=np.float32,
+        depth_mm = video_cache.depth_frame(
+            camera_name, source.get("depth_avi_bytes"), start, rgb.shape[:2]
         )
     else:
         rgb = np.zeros((1, 1, 3), dtype=np.uint8)
@@ -227,7 +220,7 @@ def decode_camera(
         "intrinsic": intrinsic,
         "extrinsic": extrinsic,
     }
-    if not build_scene:
+    if not build_scene or not (depth_mm > 0).any():
         return (camera, None)
     part_mask = np.asarray(source["part_mask"][start], dtype=np.uint16)
     points_grid = backproject_depth(depth_mm, intrinsic, camera_to_base)
